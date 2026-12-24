@@ -1,10 +1,16 @@
+
 name: Build DPF for 1.7.104
+
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: windows-2022
+
     steps:
       - uses: actions/checkout@v4
 
@@ -20,24 +26,53 @@ jobs:
         run: |
           cd SKSE_Plugin
           rm -f vcpkg-configuration.json CMakePresets.json
+
           cat > vcpkg.json <<'JSON'
           {
             "name": "dynamic-persistent-forms",
             "version-string": "2.21.0",
             "builtin-baseline": "ee12231b20c95013c6638d845d04c91559a1d1ff",
-            "dependencies": ["directxmath", "directxtk", "fmt", "nlohmann-json",
-              "rapidcsv", "simpleini", "spdlog", "toml11", "xbyak"]
+            "dependencies": [
+              "directxmath",
+              "directxtk",
+              "fmt",
+              "nlohmann-json",
+              "rapidcsv",
+              "simpleini",
+              "spdlog",
+              "toml11",
+              "xbyak"
+            ]
           }
           JSON
+
           cat > CMakeLists.txt <<'CMAKE'
           cmake_minimum_required(VERSION 3.21)
+
           project(DynamicPersistentForms VERSION 2.21.0 LANGUAGES CXX)
+
           set(BUILD_TESTS OFF CACHE BOOL "" FORCE)
+
           add_subdirectory(extern/commonlib commonlib)
+
+          include("${CMAKE_CURRENT_SOURCE_DIR}/extern/commonlib/cmake/CommonLibSSE.cmake")
+
           add_commonlibsse_plugin(${PROJECT_NAME} SOURCES plugin.cpp)
+
           target_compile_features(${PROJECT_NAME} PRIVATE cxx_std_23)
-          target_compile_definitions(${PROJECT_NAME} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-          target_compile_options(${PROJECT_NAME} PRIVATE /permissive- /Zc:preprocessor /EHsc /utf-8)
+
+          target_compile_definitions(${PROJECT_NAME} PRIVATE
+              NOMINMAX
+              WIN32_LEAN_AND_MEAN
+          )
+
+          target_compile_options(${PROJECT_NAME} PRIVATE
+              /permissive-
+              /Zc:preprocessor
+              /EHsc
+              /utf-8
+          )
+
           target_precompile_headers(${PROJECT_NAME} PRIVATE PCH.h)
           CMAKE
 
@@ -51,7 +86,9 @@ jobs:
       - name: Build
         run: cmake --build build --config Release --target DynamicPersistentForms
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload DLL
+        uses: actions/upload-artifact@v4
         with:
           name: DynamicPersistentForms-dll
           path: build/Release/DynamicPersistentForms.dll
+          if-no-files-found: error
