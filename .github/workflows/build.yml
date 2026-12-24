@@ -1,0 +1,57 @@
+name: Build DPF for 1.7.104
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get CommonLibSSE-NG v11 and vcpkg
+        shell: bash
+        run: |
+          git clone --depth 1 --branch v11.0.0 --recursive https://github.com/alandtse/CommonLibVR SKSE_Plugin/extern/commonlib
+          git clone https://github.com/microsoft/vcpkg vcpkg
+          ./vcpkg/bootstrap-vcpkg.bat -disableMetrics
+
+      - name: Write updated build files
+        shell: bash
+        run: |
+          cd SKSE_Plugin
+          rm -f vcpkg-configuration.json CMakePresets.json
+          cat > vcpkg.json <<'JSON'
+          {
+            "name": "dynamic-persistent-forms",
+            "version-string": "2.21.0",
+            "builtin-baseline": "ee12231b20c95013c6638d845d04c91559a1d1ff",
+            "dependencies": ["directxmath", "directxtk", "fmt", "nlohmann-json",
+              "rapidcsv", "simpleini", "spdlog", "toml11", "xbyak"]
+          }
+          JSON
+          cat > CMakeLists.txt <<'CMAKE'
+          cmake_minimum_required(VERSION 3.21)
+          project(DynamicPersistentForms VERSION 2.21.0 LANGUAGES CXX)
+          set(BUILD_TESTS OFF CACHE BOOL "" FORCE)
+          add_subdirectory(extern/commonlib commonlib)
+          add_commonlibsse_plugin(${PROJECT_NAME} SOURCES plugin.cpp)
+          target_compile_features(${PROJECT_NAME} PRIVATE cxx_std_23)
+          target_compile_definitions(${PROJECT_NAME} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+          target_compile_options(${PROJECT_NAME} PRIVATE /permissive- /Zc:preprocessor /EHsc /utf-8)
+          target_precompile_headers(${PROJECT_NAME} PRIVATE PCH.h)
+          CMAKE
+
+      - name: Configure
+        shell: bash
+        run: >
+          cmake -S SKSE_Plugin -B build -A x64
+          -DCMAKE_TOOLCHAIN_FILE="$PWD/vcpkg/scripts/buildsystems/vcpkg.cmake"
+          -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
+
+      - name: Build
+        run: cmake --build build --config Release --target DynamicPersistentForms
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DynamicPersistentForms-dll
+          path: build/Release/DynamicPersistentForms.dll
